@@ -1,0 +1,83 @@
+name: Oreum NDVI
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: 시작일 (KST, YYYY-MM-DD)
+        type: string
+        required: true
+      end_date:
+        description: 종료일 (KST, YYYY-MM-DD)
+        type: string
+        required: true
+      publish:
+        description: 계산 결과를 Supabase에 저장
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: HLS 수집 · NDVI 계산 · Supabase 저장
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: 의존성 설치 및 테스트
+        run: |
+          python -m pip install -r requirements-ndvi.txt
+          python -m unittest discover -s tests -v
+
+      - name: 1. HLS 관측 목록 수집
+        env:
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+        run: |
+          python -m oreum_ndvi.catalog --start-date "$START_DATE" --end-date "$END_DATE" \
+            --output "$RUNNER_TEMP/finder-hls/catalog.json"
+
+      - name: 2. 영역과 품질을 반영한 NDVI 계산
+        env:
+          EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_PASSWORD }}
+        run: |
+          curl --fail --silent --show-error --location --retry 2 \
+            'https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N33E126_Map.tif' \
+            -o "$RUNNER_TEMP/finder-hls/worldcover.tif"
+          python -m oreum_ndvi.ndvi --catalog "$RUNNER_TEMP/finder-hls/catalog.json" \
+            --land-cover "$RUNNER_TEMP/finder-hls/worldcover.tif" \
+            --land-cover-version ESA_WorldCover_2021_v200 \
+            --output "$RUNNER_TEMP/finder-hls/observations.json"
+
+      - name: 3. Supabase 저장 미리보기
+        if: ${{ !inputs.publish }}
+        run: python -m oreum_ndvi.publish --observations "$RUNNER_TEMP/finder-hls/observations.json"
+
+      - name: 3. Supabase에 저장
+        if: ${{ inputs.publish }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python -m oreum_ndvi.publish --observations "$RUNNER_TEMP/finder-hls/observations.json" --publish
+
+      - name: 미리보기 파일 보관
+        if: ${{ always() && !inputs.publish }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oreum-ndvi-preview
+          path: |
+            ${{ runner.temp }}/finder-hls/catalog.json
+            ${{ runner.temp }}/finder-hls/observations.json
+          if-no-files-found: ignore

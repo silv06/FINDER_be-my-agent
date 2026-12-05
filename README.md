@@ -27,4 +27,4 @@ python -m oreum_ndvi.aois --dem /tmp/finder-jeju-dem.tif --output data/oreum_aoi
 
 Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. [Copernicus DEM GLO-30 라이선스](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf)
 
-[GitHub Actions와 Supabase 자동화 설계](docs/ndvi-automation.md)
+[HLS 수집·NDVI 계산·Supabase 저장 자동화](docs/ndvi-automation.md)
