@@ -1,6 +1,8 @@
 # HLS에서 Supabase까지 자동화
 
-[Oreum NDVI 워크플로](../.github/workflows/oreum-ndvi.yml)를 수동으로 실행해 시작일과 종료일을 한국시간 날짜로 입력합니다. GitHub의 수동 실행 메뉴는 워크플로가 기본 브랜치에 반영된 뒤 사용할 수 있습니다. 기본 실행은 저장 미리보기이며, `publish`를 선택한 실행이 Supabase에 기록합니다. [GitHub Actions 수동 실행 이벤트](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+[Oreum NDVI 워크플로](../.github/workflows/oreum-ndvi.yml)는 2026년 12월 6일을 기준으로 **이틀마다 오전 9시 17분(KST)**에 실행합니다. 최근 7일의 NASA HLS 목록을 확인해 제주에서 조회되는 최신 관측일 하루만 계산하고 Supabase에 적재합니다. 조회 가능한 관측이 0건이면 다음 예약까지 대기합니다.
+
+수동 실행에서 한국시간 시작일과 종료일을 지정하거나 두 날짜를 비워 최신 관측일 하루를 선택합니다. 기본값은 저장 미리보기이며, `publish`를 선택하면 Supabase에 기록합니다. [GitHub Actions 수동 실행 이벤트](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
 
 ## 세 실행 단계
 
@@ -12,7 +14,7 @@
 
 - 계산에는 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 Actions Secrets로 설정합니다.
 - 저장을 선택할 때는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`가 필요합니다. 기존 프로젝트에서는 `SUPABASE_SERVICE_ROLE_KEY`로도 연결할 수 있습니다. Supabase SQL Editor에서 [관측·실행 이력 테이블 생성 SQL](../supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) 전체를 실행합니다. 기존 관측 테이블이 있다면 해당 데이터도 사용할 수 있습니다. [Supabase API 키](https://supabase.com/docs/guides/api/api-keys)
-- 초기 운영 방식은 날짜를 지정한 수동 실행입니다. 정기 실행일과 조회 API 공개 범위가 정해지면 해당 설정을 추가합니다. 최소 9픽셀 상당 면적 기준은 실제 HLS 관측에서 비교할 항목입니다.
+- 최소 9픽셀 상당 면적 기준은 실제 HLS 관측에서 비교할 항목입니다.
 
 ## 조회할 데이터
 

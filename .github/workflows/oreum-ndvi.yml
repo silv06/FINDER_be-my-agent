@@ -1,16 +1,18 @@
 name: Oreum NDVI
 
 on:
+  schedule:
+    - cron: '17 0 * * *'
   workflow_dispatch:
     inputs:
       start_date:
-        description: 시작일 (KST, YYYY-MM-DD)
+        description: 시작일 (KST, YYYY-MM-DD, 두 날짜를 비우면 최신 관측일)
         type: string
-        required: true
+        required: false
       end_date:
-        description: 종료일 (KST, YYYY-MM-DD)
+        description: 종료일 (KST, YYYY-MM-DD, 두 날짜를 비우면 최신 관측일)
         type: string
-        required: true
+        required: false
       publish:
         description: 계산 결과를 Supabase에 저장
         type: boolean
@@ -21,11 +23,43 @@ permissions:
   contents: read
 
 jobs:
+  check_schedule:
+    name: 이틀 주기 확인
+    runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.schedule.outputs.due }}
+      publish: ${{ steps.schedule.outputs.publish }}
+    steps:
+      - id: schedule
+        env:
+          MANUAL_PUBLISH: ${{ inputs.publish }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from datetime import date, datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          scheduled = os.environ["GITHUB_EVENT_NAME"] == "schedule"
+          today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+          elapsed = (today - date(2026, 12, 6)).days
+          due = not scheduled or (elapsed >= 0 and elapsed % 2 == 0)
+          publish = scheduled or os.environ["MANUAL_PUBLISH"] == "true"
+
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+              print(f"due={str(due).lower()}", file=output)
+              print(f"publish={str(publish).lower()}", file=output)
+          if scheduled:
+              print(f"예약 확인일 {today} KST · 계산 {'실행' if due else '대기'}")
+          PY
+
   measure:
     name: HLS 수집 · NDVI 계산 · Supabase 저장
+    needs: check_schedule
+    if: ${{ needs.check_schedule.outputs.due == 'true' }}
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ inputs.publish && 'oreum-ndvi-publish' || format('oreum-ndvi-preview-{0}', github.run_id) }}
+      group: ${{ needs.check_schedule.outputs.publish == 'true' && 'oreum-ndvi-publish' || format('oreum-ndvi-preview-{0}', github.run_id) }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,12 +75,52 @@ jobs:
           python -m pip install -r requirements-ndvi.txt
           python -m unittest discover -s tests -v
 
-      - name: Supabase 실행 시작 기록
-        id: start_run
-        if: ${{ inputs.publish }}
+      - name: 관측 날짜 확정
+        id: dates
         env:
           START_DATE: ${{ inputs.start_date }}
           END_DATE: ${{ inputs.end_date }}
+        run: |
+          if [[ -z "$START_DATE" && -z "$END_DATE" ]]; then
+            python -m oreum_ndvi.catalog --latest --output "$RUNNER_TEMP/finder-hls/catalog.json"
+          fi
+          python - <<'PY'
+          import json
+          import os
+          from datetime import date
+          from pathlib import Path
+
+          start, end = os.environ["START_DATE"], os.environ["END_DATE"]
+          catalog_prepared = not (start or end)
+          ready = True
+          if catalog_prepared:
+              path = Path(os.environ["RUNNER_TEMP"]) / "finder-hls" / "catalog.json"
+              catalog = json.loads(path.read_text(encoding="utf-8"))
+              start, end = catalog["start_date_kst"], catalog["end_date_kst"]
+              ready = bool(catalog["granules"])
+          elif not (start and end):
+              raise SystemExit("Provide both dates, or leave both blank for the latest observation day.")
+          start, end = date.fromisoformat(start), date.fromisoformat(end)
+          if end < start:
+              raise SystemExit("End date must be on or after start date.")
+
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+              print(f"start_date={start}", file=output)
+              print(f"end_date={end}", file=output)
+              print(f"ready={str(ready).lower()}", file=output)
+              print(f"catalog_prepared={str(catalog_prepared).lower()}", file=output)
+          if ready:
+              print(f"계산 범위 {start} ~ {end} KST")
+          else:
+              print("최근 7일 동안 조회된 제주 HLS 관측이 0건입니다.")
+          PY
+
+      - name: Supabase 실행 시작 기록
+        id: start_run
+        if: ${{ steps.dates.outputs.ready == 'true' && needs.check_schedule.outputs.publish == 'true' }}
+        env:
+          START_DATE: ${{ steps.dates.outputs.start_date }}
+          END_DATE: ${{ steps.dates.outputs.end_date }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -55,14 +129,16 @@ jobs:
             --run-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
       - name: 1. HLS 관측 목록 수집
+        if: ${{ steps.dates.outputs.ready == 'true' && steps.dates.outputs.catalog_prepared == 'false' }}
         env:
-          START_DATE: ${{ inputs.start_date }}
-          END_DATE: ${{ inputs.end_date }}
+          START_DATE: ${{ steps.dates.outputs.start_date }}
+          END_DATE: ${{ steps.dates.outputs.end_date }}
         run: |
           python -m oreum_ndvi.catalog --start-date "$START_DATE" --end-date "$END_DATE" \
             --output "$RUNNER_TEMP/finder-hls/catalog.json"
 
       - name: 2. 영역과 품질을 반영한 NDVI 계산
+        if: ${{ steps.dates.outputs.ready == 'true' }}
         env:
           EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
           EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}
@@ -77,11 +153,11 @@ jobs:
             --output "$RUNNER_TEMP/finder-hls/observations.json"
 
       - name: 3. Supabase 저장 미리보기
-        if: ${{ !inputs.publish }}
+        if: ${{ steps.dates.outputs.ready == 'true' && needs.check_schedule.outputs.publish == 'false' }}
         run: python -m oreum_ndvi.publish --observations "$RUNNER_TEMP/finder-hls/observations.json"
 
       - name: 3. Supabase에 저장 및 검증
-        if: ${{ inputs.publish }}
+        if: ${{ steps.dates.outputs.ready == 'true' && needs.check_schedule.outputs.publish == 'true' }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -91,7 +167,7 @@ jobs:
             --publish --run-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
       - name: Supabase 실행 실패 기록
-        if: ${{ inputs.publish && steps.start_run.outcome == 'success' && (failure() || cancelled()) }}
+        if: ${{ needs.check_schedule.outputs.publish == 'true' && steps.start_run.outcome == 'success' && (failure() || cancelled()) }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -99,7 +175,7 @@ jobs:
         run: python -m oreum_ndvi.publish --fail-run --run-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
       - name: 미리보기 파일 보관
-        if: ${{ always() && !inputs.publish }}
+        if: ${{ always() && needs.check_schedule.outputs.publish == 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oreum-ndvi-preview

@@ -16,6 +16,8 @@ Be My Agent 대회에서 제주도 오름 특화 agent 'FINDER' 구축
 
 ## GitHub Actions로 실행
 
+**이틀마다 오전 9시 17분(KST)**에 제주 HLS의 최신 관측일 하루치가 자동 계산·적재됩니다. Supabase에 적재된 결과는 기존 FINDER API에서 조회할 수 있습니다.
+
 먼저 실행 모드에 필요한 인증 정보를 등록합니다. [Actions Secrets 설정](https://github.com/silv06/FINDER_be-my-agent/settings/secrets/actions)
 
 | 실행 | 필요한 설정 |
@@ -23,7 +25,7 @@ Be My Agent 대회에서 제주도 오름 특화 agent 'FINDER' 구축
 | **미리보기** | `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. |
 | **Supabase 저장** | `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, Supabase SQL Editor에서 [관측·실행 이력 테이블 생성 SQL](supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) 전체를 실행합니다. |
 
-1. **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
+1. 수동 실행은 **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. 두 날짜를 비우면 최신 관측일 하루를 선택합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
 2. 기본 미리보기로 실행하면 **실행 요약**에서 단계별 처리 건수를, **Artifacts**에서 관측 목록과 계산 결과를 확인할 수 있습니다.
 3. Supabase 설정을 마친 뒤 `publish`를 선택해 저장합니다.
 

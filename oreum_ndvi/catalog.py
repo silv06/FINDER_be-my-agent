@@ -92,19 +92,49 @@ def collect(areas, digest, start_date, end_date, search=earthaccess.search_data)
     }
 
 
+def collect_latest(areas, digest, today, search=earthaccess.search_data):
+    catalog = collect(areas, digest, today - timedelta(days=6), today, search)
+    dated_granules = [
+        (observed_time(granule["observed_at"]).astimezone(SEOUL).date(), granule)
+        for granule in catalog["granules"]
+    ]
+    if not dated_granules:
+        return catalog
+
+    latest = max(day for day, _ in dated_granules)
+    start, end = utc_window(latest, latest)
+    return {
+        **catalog,
+        "start_date_kst": latest.isoformat(),
+        "end_date_kst": latest.isoformat(),
+        "time_start_utc": start.isoformat(),
+        "time_end_exclusive_utc": end.isoformat(),
+        "granules": [granule for day, granule in dated_granules if day == latest],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--start-date", type=date.fromisoformat, required=True)
-    parser.add_argument("--end-date", type=date.fromisoformat, required=True)
+    parser.add_argument("--start-date", type=date.fromisoformat)
+    parser.add_argument("--end-date", type=date.fromisoformat)
+    parser.add_argument("--latest", action="store_true", help="Select the newest observation day in the past seven KST dates.")
     parser.add_argument("--aois", type=Path, default=DEFAULT_AOIS)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.latest and (args.start_date or args.end_date):
+        parser.error("Use --latest or a start and end date.")
+    if not args.latest and (not args.start_date or not args.end_date):
+        parser.error("Provide both --start-date and --end-date, or use --latest.")
+
     areas, digest = read_areas(args.aois)
-    catalog = collect(areas, digest, args.start_date, args.end_date)
+    if args.latest:
+        catalog = collect_latest(areas, digest, datetime.now(SEOUL).date())
+    else:
+        catalog = collect(areas, digest, args.start_date, args.end_date)
     write_json(args.output, catalog)
     counts = Counter(record["collection"] for record in catalog["granules"])
     report("1. HLS 수집 목록",
-           f"관측 범위 {args.start_date} ~ {args.end_date} KST",
+           f"관측 범위 {catalog['start_date_kst']} ~ {catalog['end_date_kst']} KST",
            f"오름 {len(areas)}개 · Landsat {counts['HLSL30']}건 · Sentinel-2 {counts['HLSS30']}건",
            "관측별 적색·근적외선·Fmask HTTPS 주소 기록")
 

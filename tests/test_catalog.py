@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 
 from shapely.geometry import box
 
-from oreum_ndvi.catalog import ASSET_HOST, BANDS, collect, utc_window
+from oreum_ndvi.catalog import ASSET_HOST, BANDS, collect, collect_latest, utc_window
 from oreum_ndvi.pipeline_data import Area
 
 
@@ -45,3 +45,27 @@ class CatalogTests(unittest.TestCase):
         self.assertTrue(first["assets"]["nir"].endswith(".B05.tif"))
         self.assertTrue(second["assets"]["nir"].endswith(".B8A.tif"))
         self.assertEqual(set(second["assets"]), {"red", "nir", "fmask"})
+
+    def test_latest_catalog_uses_one_korean_calendar_day(self):
+        aoi = Area("abu", "version", "candidate", box(126.76, 33.43, 126.8, 33.47))
+        older = Granule("HLSL30", "HLS.L30.T52SBC.2024137T145959.v2.0", "2024-05-16T14:59:59Z")
+        midnight = Granule("HLSL30", "HLS.L30.T52SBC.2024137T150000.v2.0", "2024-05-16T15:00:00Z")
+        later = Granule("HLSS30", "HLS.S30.T52SBC.2024138T021521.v2.0", "2024-05-17T02:28:07Z")
+
+        def search(**parameters):
+            self.assertEqual(parameters["temporal"], ("2024-05-10T15:00:00+00:00", "2024-05-17T15:00:00+00:00"))
+            return [older, midnight] if parameters["short_name"] == "HLSL30" else [later]
+
+        result = collect_latest([aoi], "digest", date(2024, 5, 17), search)
+        self.assertEqual((result["start_date_kst"], result["end_date_kst"]), ("2024-05-17", "2024-05-17"))
+        self.assertEqual(result["time_start_utc"], "2024-05-16T15:00:00+00:00")
+        self.assertEqual(result["time_end_exclusive_utc"], "2024-05-17T15:00:00+00:00")
+        self.assertEqual(
+            [row["granule_id"] for row in result["granules"]],
+            [granule["umm"]["GranuleUR"] for granule in (midnight, later)],
+        )
+
+    def test_latest_catalog_is_empty_without_available_imagery(self):
+        aoi = Area("abu", "version", "candidate", box(126.76, 33.43, 126.8, 33.47))
+        result = collect_latest([aoi], "digest", date(2024, 5, 17), search=lambda **_: [])
+        self.assertEqual(result["granules"], [])
