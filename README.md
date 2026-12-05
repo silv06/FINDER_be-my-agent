@@ -16,14 +16,16 @@ Be My Agent 대회에서 제주도 오름 특화 agent 'FINDER' 구축
 
 ## GitHub Actions로 실행
 
-1. **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
-2. 기본 미리보기로 실행하면 **실행 요약**에서 단계별 처리 건수를, **Artifacts**에서 관측 목록과 계산 결과를 확인할 수 있습니다.
-3. Supabase 설정을 마친 뒤 `publish`를 선택해 저장합니다.
+먼저 실행 모드에 필요한 인증 정보를 등록합니다. [Actions Secrets 설정](https://github.com/silv06/FINDER_be-my-agent/settings/secrets/actions)
 
 | 실행 | 필요한 설정 |
 | --- | --- |
-| **미리보기** | Actions Secrets에 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. |
+| **미리보기** | `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. |
 | **Supabase 저장** | `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, 대상 프로젝트에 [테이블 마이그레이션](supabase/migrations/20261206000000_create_oreum_ndvi_observations.sql)을 적용합니다. |
+
+1. **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
+2. 기본 미리보기로 실행하면 **실행 요약**에서 단계별 처리 건수를, **Artifacts**에서 관측 목록과 계산 결과를 확인할 수 있습니다.
+3. Supabase 설정을 마친 뒤 `publish`를 선택해 저장합니다.
 
 [90개 오름 경계 후보 지도](data/oreum_aois.candidates.geojson) · [자동화와 저장 필드 상세](docs/ndvi-automation.md)
 
