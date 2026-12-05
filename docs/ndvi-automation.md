@@ -11,7 +11,7 @@
 ## 실행 설정
 
 - 계산에는 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 Actions Secrets로 설정합니다.
-- 저장을 선택할 때는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`가 필요합니다. 기존 프로젝트에서는 `SUPABASE_SERVICE_ROLE_KEY`로도 연결할 수 있습니다. 대상 프로젝트에는 [관측 테이블 마이그레이션](../supabase/migrations/20261206000000_create_oreum_ndvi_observations.sql)을 적용할 구성이 필요합니다. [Supabase API 키](https://supabase.com/docs/guides/api/api-keys)
+- 저장을 선택할 때는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`가 필요합니다. 기존 프로젝트에서는 `SUPABASE_SERVICE_ROLE_KEY`로도 연결할 수 있습니다. Supabase SQL Editor에서 [관측·실행 이력 테이블 생성 SQL](../supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) 전체를 실행합니다. 기존 관측 테이블이 있다면 해당 데이터도 사용할 수 있습니다. [Supabase API 키](https://supabase.com/docs/guides/api/api-keys)
 - 초기 운영 방식은 날짜를 지정한 수동 실행입니다. 정기 실행일과 조회 API 공개 범위가 정해지면 해당 설정을 추가합니다. 최소 9픽셀 상당 면적 기준은 실제 HLS 관측에서 비교할 항목입니다.
 
 ## 조회할 데이터
@@ -27,3 +27,9 @@
 | `boundary_status`, `land_cover_version` | 경계의 후보·참조 상태와 토지피복 버전 |
 
 조회는 서버에서 `GET /rest/v1/oreum_ndvi_observations?oreum_id=eq.abu&order=observed_at.desc` 형태로 접근합니다. 마이그레이션은 RLS를 켜고 저장·조회 권한을 서비스 역할에 부여합니다. 브라우저에서 쓰는 공개 조회 권한은 운영 범위를 정한 뒤 정책에 추가합니다.
+
+## 실행별 결과 관리
+
+`oreum_ndvi_runs`는 `GITHUB_RUN_ID`와 `GITHUB_RUN_ATTEMPT`를 하이픈으로 연결한 `run_id`로 각 실행을 식별합니다. 한국시간 조회 기간, 시작·종료 시각, 상태, 레코드 수를 기록하는 테이블입니다. `oreum_ndvi_run_results`는 `run_id`와 기존 관측 키를 함께 사용해 각 실행의 NDVI와 품질 정보를 보관합니다.
+
+워크플로에 실행 이력 저장을 연결하면 Supabase에서 `oreum_ndvi_run_results`를 `run_id`로 필터링하여 각 회차의 결과를 조회할 수 있습니다. 현재 워크플로의 저장 대상은 `oreum_ndvi_observations`입니다.
