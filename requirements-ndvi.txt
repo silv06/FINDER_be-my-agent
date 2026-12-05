@@ -1,3 +1,4 @@
 -r requirements-aoi.txt
+affine>=3,<4
 earthaccess==0.19.0
 requests>=2.32,<3
