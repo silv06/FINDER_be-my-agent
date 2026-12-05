@@ -1,5 +1,34 @@
 # FINDER_be-my-agent
+
 Be My Agent 대회에서 제주도 오름 특화 agent 'FINDER' 구축
+
+**제주 오름 90곳의 식생을 NASA HLS 위성영상으로 관측합니다.** NDVI는 위성영상에서 녹색 식생의 반응을 비교하는 지표입니다.
+
+## 한눈에 보기
+
+| 단계 | 하는 일 |
+| --- | --- |
+| **1. 수집** | 한국시간으로 지정한 기간의 Landsat·Sentinel-2 HLS 관측을 찾습니다. |
+| **2. 계산** | 오름 경계 안의 30m 픽셀을 품질 검사한 뒤, 육상 전체와 식생 구역의 NDVI를 면적 가중 평균합니다. |
+| **3. 저장** | 저장을 선택하면 Supabase에 기록합니다. 같은 관측을 다시 실행하면 해당 레코드를 갱신합니다. |
+
+픽셀에서 대상 범위가 차지하는 비율은 **50% 이상**, 관측에서 유효한 면적 비율은 **60% 이상**을 기준으로 삼습니다. 유효 면적이 기준에 못 미치면 NDVI를 결측으로 기록합니다.
+
+## GitHub Actions로 실행
+
+1. **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
+2. 기본 미리보기로 실행하면 **실행 요약**에서 단계별 처리 건수를, **Artifacts**에서 관측 목록과 계산 결과를 확인할 수 있습니다.
+3. Supabase 설정을 마친 뒤 `publish`를 선택해 저장합니다.
+
+| 실행 | 필요한 설정 |
+| --- | --- |
+| **미리보기** | Actions Secrets에 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. |
+| **Supabase 저장** | `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, 대상 프로젝트에 [테이블 마이그레이션](supabase/migrations/20261206000000_create_oreum_ndvi_observations.sql)을 적용합니다. |
+
+[90개 오름 경계 후보 지도](data/oreum_aois.candidates.geojson) · [자동화와 저장 필드 상세](docs/ndvi-automation.md)
+
+<details>
+<summary>오름 경계의 생성 방법, 검수 결과와 출처</summary>
 
 ## 제주 오름 산체 경계
 
@@ -27,4 +56,4 @@ python -m oreum_ndvi.aois --dem /tmp/finder-jeju-dem.tif --output data/oreum_aoi
 
 Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. [Copernicus DEM GLO-30 라이선스](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf)
 
-[HLS 수집·NDVI 계산·Supabase 저장 자동화](docs/ndvi-automation.md)
+</details>
