@@ -27,7 +27,7 @@ Be My Agent 대회에서 제주도 오름 특화 agent 'FINDER' 구축
 2. 기본 미리보기로 실행하면 **실행 요약**에서 단계별 처리 건수를, **Artifacts**에서 관측 목록과 계산 결과를 확인할 수 있습니다.
 3. Supabase 설정을 마친 뒤 `publish`를 선택해 저장합니다.
 
-[90개 오름 경계 후보 지도](data/oreum_aois.candidates.geojson) · [자동화와 저장 필드 상세](docs/ndvi-automation.md)
+[90개 오름 경계 후보 지도](data/oreum_aois.candidates.geojson) · [자동화와 저장 필드 상세](docs/ndvi-automation.md) · [API 키로 조회하는 Edge Function 배포](docs/ndvi-automation.md#api-키를-사용하는-조회-엔드포인트)
 
 <details>
 <summary>오름 경계의 생성 방법, 검수 결과와 출처</summary>

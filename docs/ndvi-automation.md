@@ -33,3 +33,18 @@
 `oreum_ndvi_runs`는 `GITHUB_RUN_ID`와 `GITHUB_RUN_ATTEMPT`를 하이픈으로 연결한 `run_id`로 각 실행을 식별합니다. 한국시간 조회 기간, 시작·종료 시각, 상태, 레코드 수를 기록하는 테이블입니다. `oreum_ndvi_run_results`는 `run_id`와 기존 관측 키를 함께 사용해 각 실행의 NDVI와 품질 정보를 보관합니다.
 
 저장 실행은 수집 전에 `oreum_ndvi_runs`에 `running`으로 등록합니다. `oreum_ndvi_run_results`를 `run_id`로 필터링하면 각 회차의 결과를 조회할 수 있습니다. 실행이 실패하면 `failed`를 기록합니다. 저장이 중간에 끊겼으면 다음 회차에서 같은 관측 키로 갱신할 수 있습니다.
+
+## API 키를 사용하는 조회 엔드포인트
+
+1. 터미널에서 `openssl rand -hex 32`로 조회 키를 생성합니다. Supabase 대시보드 **Edge Functions → Secrets**에서 `NDVI_READ_API_KEY`에 생성한 값을 넣습니다.
+2. **Edge Functions → Deploy a new function → Via Editor**에서 함수 이름을 `oreum-ndvi`로 정하고 [함수 코드 전체](../supabase/functions/oreum-ndvi/index.ts)를 붙여넣어 배포합니다.
+3. 배포한 함수의 **Details**에서 **Verify JWT**를 끕니다. 함수가 `X-API-Key`를 검증하며, Supabase가 기본 제공하는 서버 키로 `oreum_ndvi_observations`를 조회합니다. [Supabase 대시보드 배포 안내](https://supabase.com/docs/guides/functions/quickstart-dashboard) · [JWT 검증 설정](https://supabase.com/kb/troubleshooting/edge-function-401-error-response)
+4. 사용자에게 `/functions/v1/oreum-ndvi`가 붙은 프로젝트 주소와 조회 키를 전달합니다. 호출하는 서버에서 `NDVI_READ_API_KEY`를 환경변수로 설정합니다.
+
+```bash
+curl --fail-with-body \
+  -H "X-API-Key: $NDVI_READ_API_KEY" \
+  'https://<PROJECT_REF>.supabase.co/functions/v1/oreum-ndvi?date=2026-12-02'
+```
+
+`date`는 한국시간 관측일입니다. `oreum_id`나 `metric_scope`를 붙이면 해당 관측만 조회합니다. `limit`의 기본값은 500이고, `offset`을 사용해 다음 페이지를 읽을 수 있습니다. 전체 건수는 응답의 `Content-Range` 헤더에 표시됩니다. 결과에는 `ndvi`가 결측인 관측도 `quality_status`와 함께 포함됩니다.
