@@ -1,35 +1,40 @@
-# FINDER_be-my-agent
+# FINDER · 제주 오름 식생 관측 API
 
-Be My Agent 대회에서 제주도 오름 특화 agent 'FINDER' 구축
+FINDER는 **제주 오름 90곳의 식생을 위성영상으로 관측하고, 오름별 NDVI를 API로 제공**하는 Be My Agent 대회 프로젝트입니다. NDVI는 적색과 근적외선 반사율을 이용해 식생의 녹색도를 비교하는 지표입니다.
 
-**제주 오름 90곳의 식생을 NASA HLS 위성영상으로 관측합니다.** NDVI는 위성영상에서 녹색 식생의 반응을 비교하는 지표입니다.
+**이틀마다 오전 9시 17분(한국시간)**에 최근 7일의 NASA HLS 목록을 확인하고, 제주에서 조회되는 최신 관측일 **하루치**를 계산해 업데이트합니다.
 
 ## 한눈에 보기
 
 | 단계 | 하는 일 |
 | --- | --- |
-| **1. 수집** | 한국시간으로 지정한 기간의 Landsat·Sentinel-2 HLS 관측을 찾습니다. |
-| **2. 계산** | 오름 경계 안의 30m 픽셀을 품질 검사한 뒤, 육상 전체와 식생 구역의 NDVI를 면적 가중 평균합니다. |
-| **3. 저장** | 저장을 선택하면 Supabase에 회차별 결과를 보관하고, FINDER API에서 읽는 관측 레코드를 갱신합니다. |
+| **1. 수집** | `earthaccess`로 제주 오름을 덮는 NASA HLS v2 관측을 찾습니다. Landsat과 Sentinel-2의 적색·근적외선 밴드와 품질 마스크를 사용합니다. |
+| **2. 계산** | 오름 경계 안의 30m 픽셀에서 구름, 그림자, 결측 등을 걸러냅니다. 육상 전체와 지도상 식생 구역의 NDVI를 교차 면적으로 가중 평균합니다. |
+| **3. 저장 및 조회** | Supabase에 관측별 최신 결과를 갱신하고 `run_id`별 실행 상태와 계산 결과를 보관합니다. 읽기 전용 API로 오름과 관측일을 지정해 조회할 수 있습니다. |
 
-픽셀에서 대상 범위가 차지하는 비율은 **50% 이상**, 관측에서 유효한 면적 비율은 **60% 이상**을 기준으로 삼습니다. 유효 면적이 기준에 못 미치면 NDVI를 결측으로 기록합니다.
+분석 구역이 픽셀 면적의 **50% 이상**을 차지하는 픽셀을 사용합니다. 유효 면적이 전체 분석 구역의 **60% 미만**이면 `ndvi`를 `null`로 저장하고 `quality_status`에 상태를 기록합니다.
+
+## API로 조회
+
+배포한 `/functions/v1/oreum-ndvi`의 전체 주소를 `NDVI_API_URL`, 발급받은 조회 키를 `NDVI_READ_API_KEY`로 설정합니다. `GET` 요청에 `X-API-Key` 헤더를 넣어 호출합니다. [API 배포 및 키 설정](docs/ndvi-automation.md#api-키를-사용하는-조회-엔드포인트)
+
+```bash
+curl --fail --get "$NDVI_API_URL" \
+  --header "X-API-Key: $NDVI_READ_API_KEY" \
+  --data-urlencode 'date=2026-12-02'
+```
+
+`date`는 한국시간 관측일입니다. `oreum_id`나 `metric_scope`를 추가해 조회 범위를 좁힐 수 있습니다. 응답은 오름 ID, 관측 시각, NDVI, 유효 면적 비율, 품질 상태, 실행 ID가 담긴 JSON 배열입니다.
 
 ## GitHub Actions로 실행
 
-**이틀마다 오전 9시 17분(KST)**에 제주 HLS의 최신 관측일 하루치가 자동 계산·적재됩니다. Supabase에 적재된 결과는 기존 FINDER API에서 조회할 수 있습니다.
+1. **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. 두 날짜를 비우면 최신 관측일 하루를 선택합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
+2. 기본 **미리보기**에서 실행 요약의 단계별 건수와 `oreum-ndvi-preview` 아티팩트의 관측 목록·계산 결과를 확인합니다.
+3. `publish`를 선택하면 Supabase에 저장하고, 최신 관측과 회차별 결과를 다시 읽어 적재를 검증합니다.
 
-먼저 실행 모드에 필요한 인증 정보를 등록합니다. [Actions Secrets 설정](https://github.com/silv06/FINDER_be-my-agent/settings/secrets/actions)
+프로젝트를 처음 설정할 때는 Actions Secrets에 HLS 다운로드용 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. 적재용으로는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, 대상 프로젝트에서 테이블 생성 SQL을 적용합니다. [Actions Secrets 설정](https://github.com/silv06/FINDER_be-my-agent/settings/secrets/actions) · [테이블 생성 SQL](supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql)
 
-| 실행 | 필요한 설정 |
-| --- | --- |
-| **미리보기** | `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. |
-| **Supabase 저장** | `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, Supabase SQL Editor에서 [관측·실행 이력 테이블 생성 SQL](supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) 전체를 실행합니다. |
-
-1. 수동 실행은 **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. 두 날짜를 비우면 최신 관측일 하루를 선택합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
-2. 기본 미리보기로 실행하면 **실행 요약**에서 단계별 처리 건수를, **Artifacts**에서 관측 목록과 계산 결과를 확인할 수 있습니다.
-3. Supabase 설정을 마친 뒤 `publish`를 선택해 저장합니다.
-
-[90개 오름 경계 후보 지도](data/oreum_aois.candidates.geojson) · [자동화와 저장 필드 상세](docs/ndvi-automation.md) · [API 키로 조회하는 Edge Function 배포](docs/ndvi-automation.md#api-키를-사용하는-조회-엔드포인트)
+[오름 경계 후보 GeoJSON](data/oreum_aois.candidates.geojson) · [수집·계산 방법과 저장 필드](docs/ndvi-automation.md)
 
 <details>
 <summary>오름 경계의 생성 방법, 검수 결과와 출처</summary>
