@@ -7,13 +7,13 @@
 ## 세 실행 단계
 
 1. **수집합니다.** `oreum_ndvi.catalog`는 한국시간 날짜 범위를 UTC로 변환해 `earthaccess`로 HLS v2의 `HLSL30`과 `HLSS30`을 조회합니다. 오름 경계를 포함하는 범위의 관측 ID와 관측 시각, 타일을 기록합니다. L30은 B04/B05, S30은 B04/B8A와 Fmask의 HTTPS 주소를 남깁니다. [earthaccess 인증](https://earthaccess.readthedocs.io/en/stable/user/howto/authenticate-with-environment-variables/) · [NASA HLS 밴드 사용 예제](https://github.com/nasa/HLS-Data-Resources/blob/main/r/HLS_Tutorial.Rmd)
-2. **계산합니다.** `oreum_ndvi.ndvi`는 관측별 세 COG를 임시 다운로드하고, HLS의 원래 30m 격자에서 계산합니다. ESA WorldCover 2021 v200을 기준으로 산체의 육상 전체와 지도상 식생 구역을 각각 집계합니다. 5m 단위로 근사한 교차 면적이 픽셀 면적의 50% 이상인 픽셀을 대상으로 삼습니다. Fmask의 구름·인접·그림자·눈·수역·높은 에어로졸과 결측 반사율을 걸러냅니다. 픽셀별 NDVI를 해당 교차 면적으로 가중 평균합니다. 대상 면적 대비 유효 면적이 60% 미만이면 NDVI를 결측으로 기록합니다. 타일 밖의 대상 면적도 분모에 포함합니다. [NASA HLS 품질 마스크](https://hls.gsfc.nasa.gov/algorithms/) · [ESA WorldCover 데이터](https://esa-worldcover.org/en/data-access)
+2. **계산합니다.** `oreum_ndvi.ndvi`는 관측별 세 COG를 임시 다운로드하고, HLS의 원래 30m 격자에서 계산합니다. ESA WorldCover 2021 v200을 기준으로 산체의 육상 전체와 지도상 식생 구역을 각각 집계합니다. 5m 단위로 근사한 교차 면적이 픽셀 면적의 50% 이상인 픽셀을 대상으로 삼습니다. Fmask의 구름·인접·그림자·눈·수역·높은 에어로졸과 결측 반사율을 걸러냅니다. 픽셀별 NDVI를 해당 교차 면적으로 가중 평균합니다. 대상 면적 대비 유효 면적이 42.4% 미만이면 NDVI를 결측으로 기록합니다. 타일 밖의 대상 면적도 분모에 포함합니다. [NASA HLS 품질 마스크](https://hls.gsfc.nasa.gov/algorithms/) · [ESA WorldCover 데이터](https://esa-worldcover.org/en/data-access)
 3. **저장합니다.** `oreum_ndvi.publish`는 관측 레코드와 중복 방지 키를 검사합니다. 저장을 선택하면 회차별 결과를 보관하고, 최신 관측은 동일 키로 upsert합니다. 두 테이블에서 적재 결과를 조회해 확인하면 실행 상태와 레코드 수를 기록합니다. 기본 미리보기는 관측 목록과 계산 결과를 Actions 아티팩트로 보관합니다. [Supabase upsert](https://supabase.com/docs/reference/python/upsert)
 
 ## 실행 설정
 
 - 계산에는 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 Actions Secrets로 설정합니다.
-- 저장을 선택할 때는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`가 필요합니다. 기존 프로젝트에서는 `SUPABASE_SERVICE_ROLE_KEY`로도 연결할 수 있습니다. Supabase SQL Editor에서 [관측·실행 이력 테이블 생성 SQL](../supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) 전체를 실행합니다. 기존 관측 테이블이 있다면 해당 데이터도 사용할 수 있습니다. [Supabase API 키](https://supabase.com/docs/guides/api/api-keys)
+- 저장을 선택할 때는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY`가 필요합니다. 기존 프로젝트에서는 `SUPABASE_SERVICE_ROLE_KEY`로도 연결할 수 있습니다. 새 프로젝트에서는 테이블 생성 SQL을 적용한 뒤 최신 유효 관측 SQL을 실행합니다. 기존 프로젝트는 최신 유효 관측 SQL부터 적용합니다. [관측·실행 이력 테이블 생성 SQL](../supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) · [최신 유효 관측 SQL](../supabase/migrations/20261210000000_accept_latest_oreum_ndvi.sql)
 - 최소 9픽셀 상당 면적 기준은 실제 HLS 관측에서 비교할 항목입니다.
 
 ## 조회할 데이터
@@ -50,3 +50,5 @@ curl --fail-with-body \
 ```
 
 `date`는 한국시간 관측일입니다. `oreum_id`나 `metric_scope`를 붙이면 해당 관측만 조회합니다. `limit`의 기본값은 500이고, `offset`을 사용해 다음 페이지를 읽을 수 있습니다. 전체 건수는 응답의 `Content-Range` 헤더에 표시됩니다. 결과에는 `ndvi`가 결측인 관측도 `quality_status`와 함께 포함됩니다.
+
+`latest_valid=true`를 사용하면 오름·분석 구역별로 유효한 NDVI 중 가장 최근에 관측된 한 건을 가져옵니다. `metric_scope=mapped_vegetation`을 함께 사용하면 오름별 식생 결과를 조회할 수 있습니다. 이 모드에서는 `date`를 비웁니다. 42.4% 기준은 미리보기에서 두 분석 구역 모두 90곳에 도달한 가장 높은 0.1% 단위 기준입니다. 회차별 이력에는 이전 60% 기준으로 계산한 결과도 보관됩니다.

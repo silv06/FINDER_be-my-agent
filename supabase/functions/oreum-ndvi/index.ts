@@ -47,6 +47,8 @@ Deno.serve(async (request) => {
 
   const filters = new URL(request.url).searchParams;
   const date = filters.get("date");
+  const latestValid = filters.get("latest_valid") === "true";
+  if (latestValid && date !== null) return apiError(400, "Use date or latest_valid, one at a time.");
   const day = date === null ? null : seoulDay(date);
   if (date !== null && !day) return apiError(400, "Use a valid YYYY-MM-DD date in Korea Standard Time.");
 
@@ -66,7 +68,8 @@ Deno.serve(async (request) => {
     const serverKey = supabaseServerKey();
     if (!projectUrl || !serverKey) return apiError(503, "NDVI API is unavailable.");
 
-    const query = new URL("/rest/v1/oreum_ndvi_observations", projectUrl);
+    const table = latestValid ? "oreum_ndvi_latest_valid" : "oreum_ndvi_observations";
+    const query = new URL(`/rest/v1/${table}`, projectUrl);
     query.search = new URLSearchParams({
       select: observationFields,
       order: "observed_at.desc,oreum_id.asc,granule_id.asc,aoi_version.asc,metric_scope.asc",

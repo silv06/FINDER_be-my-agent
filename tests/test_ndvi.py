@@ -9,7 +9,7 @@ from rasterio.transform import from_origin
 from shapely import transform
 from shapely.geometry import box
 
-from oreum_ndvi.ndvi import clear_fmask, measure_granule
+from oreum_ndvi.ndvi import clear_fmask, measure, measure_granule
 from oreum_ndvi.pipeline_data import Area
 
 CRS = "EPSG:32652"
@@ -59,8 +59,16 @@ class NdviTests(unittest.TestCase):
         self.assertAlmostEqual(land["ndvi"], (0.5 + 2 / 3 + 0.2) / 3)
         veg = values["mapped_vegetation"]
         self.assertEqual(veg["valid_fraction"], 0.5)
-        self.assertEqual(veg["quality_status"], "insufficient_valid_area")
-        self.assertIsNone(veg["ndvi"])
+        self.assertEqual(veg["quality_status"], "ok")
+        self.assertAlmostEqual(veg["ndvi"], 0.35)
+
+    def test_accepts_ndvi_at_42_point_4_percent_coverage(self):
+        weights = np.full(250, 900)
+        ndvi = np.full(250, 0.5)
+        record = measure(weights, ndvi, np.arange(250) < 106)
+        self.assertEqual(record["valid_fraction"], 0.424)
+        self.assertEqual(record["quality_status"], "ok")
+        self.assertEqual(record["ndvi"], 0.5)
 
     def test_half_pixel_is_weighted_by_intersection_area(self):
         record = self.calculate(

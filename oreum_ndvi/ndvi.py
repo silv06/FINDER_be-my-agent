@@ -27,7 +27,7 @@ PIXEL_AREA_M2 = PIXEL_M ** 2
 SUBDIVISIONS = 6
 SUBPIXEL_AREA_M2 = (PIXEL_M // SUBDIVISIONS) ** 2
 PIXEL_TARGET_THRESHOLD = 0.50
-OBSERVATION_VALID_THRESHOLD = 0.60
+OBSERVATION_VALID_THRESHOLD = 0.424
 REFLECTANCE_SCALE = 0.0001
 REFLECTANCE_FILL = -9999
 FMASK_FILL = 255
@@ -198,7 +198,7 @@ def run(args):
     counts = Counter(row["quality_status"] for row in records)
     report("2. 오름 NDVI 계산",
            f"육상 전체·식생 구역별 기록 {len(records)}건",
-           "대상 픽셀 50% · 관측 유효 면적 60%",
+           f"대상 픽셀 {PIXEL_TARGET_THRESHOLD:.0%} · 관측 유효 면적 {OBSERVATION_VALID_THRESHOLD:.1%}",
            f"통과 {counts['ok']}건 · 유효 면적 미달 {counts['insufficient_valid_area']}건 · 대상 면적 없음 {counts['no_target_area']}건")
 
 

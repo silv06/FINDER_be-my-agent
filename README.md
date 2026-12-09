@@ -12,7 +12,7 @@ FINDER는 **제주 오름 90곳의 식생을 위성영상으로 관측하고, �
 | **2. 계산** | 오름 경계 안의 30m 픽셀에서 구름, 그림자, 결측 등을 걸러냅니다. 육상 전체와 지도상 식생 구역의 NDVI를 교차 면적으로 가중 평균합니다. |
 | **3. 저장 및 조회** | Supabase에 관측별 최신 결과를 갱신하고 `run_id`별 실행 상태와 계산 결과를 보관합니다. 읽기 전용 API로 오름과 관측일을 지정해 조회할 수 있습니다. |
 
-분석 구역이 픽셀 면적의 **50% 이상**을 차지하는 픽셀을 사용합니다. 유효 면적이 전체 분석 구역의 **60% 미만**이면 `ndvi`를 `null`로 저장하고 `quality_status`에 상태를 기록합니다.
+분석 구역이 픽셀 면적의 **50% 이상**을 차지하는 픽셀을 사용합니다. 유효 면적이 전체 분석 구역의 **42.4% 미만**이면 `ndvi`를 `null`로 저장하고 `quality_status`에 상태를 기록합니다.
 
 ## API로 조회
 
@@ -26,13 +26,15 @@ curl --fail --get "$NDVI_API_URL" \
 
 `date`는 한국시간 관측일입니다. `oreum_id`나 `metric_scope`를 추가해 조회 범위를 좁힐 수 있습니다. 응답은 오름 ID, 관측 시각, NDVI, 유효 면적 비율, 품질 상태, 실행 ID가 담긴 JSON 배열입니다.
 
+오름별 최신 유효 식생 NDVI는 `?latest_valid=true&metric_scope=mapped_vegetation`으로 조회합니다. 각 값의 실측일과 유효 면적 비율은 `observed_at`과 `valid_fraction`에 들어 있습니다.
+
 ## GitHub Actions로 실행
 
 1. **Actions → Oreum NDVI → Run workflow**에서 한국시간 시작일과 종료일을 입력합니다. 두 날짜를 비우면 최신 관측일 하루를 선택합니다. [워크플로 열기](https://github.com/silv06/FINDER_be-my-agent/actions/workflows/oreum-ndvi.yml)
 2. 기본 **미리보기**에서 실행 요약의 단계별 건수와 `oreum-ndvi-preview` 아티팩트의 관측 목록·계산 결과를 확인합니다.
 3. `publish`를 선택하면 Supabase에 저장하고, 최신 관측과 회차별 결과를 다시 읽어 적재를 검증합니다.
 
-프로젝트를 처음 설정할 때는 Actions Secrets에 HLS 다운로드용 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. 적재용으로는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, 대상 프로젝트에서 테이블 생성 SQL을 적용합니다. [Actions Secrets 설정](https://github.com/silv06/FINDER_be-my-agent/settings/secrets/actions) · [테이블 생성 SQL](supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql)
+프로젝트를 처음 설정할 때는 Actions Secrets에 HLS 다운로드용 `EARTHDATA_TOKEN` 또는 `EARTHDATA_USERNAME`과 `EARTHDATA_PASSWORD`를 등록합니다. 적재용으로는 `SUPABASE_URL`과 `SUPABASE_SECRET_KEY` 또는 기존 `SUPABASE_SERVICE_ROLE_KEY`를 등록하고, 대상 프로젝트에서 테이블 생성 SQL과 유효 면적 기준 변경 SQL을 순서대로 적용합니다. [Actions Secrets 설정](https://github.com/silv06/FINDER_be-my-agent/settings/secrets/actions) · [테이블 생성 SQL](supabase/migrations/20261206000100_add_oreum_ndvi_runs.sql) · [최신 유효 관측 SQL](supabase/migrations/20261210000000_accept_latest_oreum_ndvi.sql)
 
 [오름 경계 후보 GeoJSON](data/oreum_aois.candidates.geojson) · [수집·계산 방법과 저장 필드](docs/ndvi-automation.md)
 
